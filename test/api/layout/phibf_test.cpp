@@ -174,6 +174,22 @@ TEST(phibf_partition_test, each_user_bin_is_assigned_to_exactly_one_partition)
     }
 }
 
+TEST(phibf_partition_test, deterministic)
+{
+    // The partitions do not change between runs. Formerly, the similarity approach shuffled the blocks of user bins
+    // that seed the partitions with a std::random_device seed. 1000 user bins and 4 partitions give 16 blocks.
+    size_t const number_of_user_bins{1000};
+    size_t const number_of_partitions{4};
+
+    for (chopper::partitioning_scheme const approach : phibf_approaches)
+    {
+        phibf_data const data{approach, number_of_user_bins, number_of_partitions};
+        auto const first = data.partition();
+        for (size_t run = 0; run < 4; ++run)
+            EXPECT_EQ(data.partition(), first) << "approach " << approach << ", run " << run;
+    }
+}
+
 TEST(phibf_partition_test, unknown_partitioning_approach)
 {
     phibf_data data{chopper::partitioning_scheme::unknown, 16, 4};

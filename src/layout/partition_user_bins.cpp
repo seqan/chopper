@@ -821,9 +821,12 @@ void partition_user_bins(chopper::configuration const & config,
         // this probably leads to more evenly distributed partitions (evenly in terms of number of user bins)
         std::vector<size_t> indices(number_of_blocks);
         std::iota(indices.begin(), indices.end(), 0);
-        std::random_device shuffle_random_device;
-        std::mt19937 shuffle_engine(shuffle_random_device());
-        std::shuffle(indices.begin(), indices.end(), shuffle_engine);
+        // The seed is fixed, s.t. the layout is reproducible. std::shuffle is implementation-defined, so a Fisher-Yates
+        // shuffle over the output of std::mt19937_64, which the standard specifies, gives the same order with every
+        // standard library.
+        std::mt19937_64 shuffle_engine{}; // default seed
+        for (size_t i = indices.size(); i > 1u; --i)
+            std::swap(indices[i - 1u], indices[shuffle_engine() % i]);
 
         // initialise partitions with the first random config.number_of_partitions blocks
         assert(number_of_blocks >= config.number_of_partitions);
