@@ -67,7 +67,7 @@ TEST(execute_test, few_ubs)
                                     "@CHOPPER_CONFIG\n"
                                     "@{\n"
                                     "@    \"chopper_config\": {\n"
-                                    "@        \"version\": 3,\n"
+                                    "@        \"version\": 4,\n"
                                     "@        \"data_file\": {\n"
                                     "@            \"value0\": \"\"\n"
                                     "@        },\n"
@@ -86,7 +86,9 @@ TEST(execute_test, few_ubs)
                                       "@        },\n"
                                       "@        \"determine_best_tmax\": false,\n"
                                       "@        \"force_all_binnings\": false,\n"
-                                      "@        \"fast_layout\": false\n"
+                                      "@        \"fast_layout\": false,\n"
+                                      "@        \"number_of_partitions\": 1,\n"
+                                      "@        \"partitioning_approach\": 0\n"
                                       "@    }\n"
                                       "@}\n"
                                       "@CHOPPER_CONFIG_END\n"
@@ -178,7 +180,7 @@ TEST(execute_test, few_ubs_fast_layout)
                                     "@CHOPPER_CONFIG\n"
                                     "@{\n"
                                     "@    \"chopper_config\": {\n"
-                                    "@        \"version\": 3,\n"
+                                    "@        \"version\": 4,\n"
                                     "@        \"data_file\": {\n"
                                     "@            \"value0\": \"\"\n"
                                     "@        },\n"
@@ -197,7 +199,9 @@ TEST(execute_test, few_ubs_fast_layout)
                                       "@        },\n"
                                       "@        \"determine_best_tmax\": false,\n"
                                       "@        \"force_all_binnings\": false,\n"
-                                      "@        \"fast_layout\": true\n"
+                                      "@        \"fast_layout\": true,\n"
+                                      "@        \"number_of_partitions\": 1,\n"
+                                      "@        \"partitioning_approach\": 0\n"
                                       "@    }\n"
                                       "@}\n"
                                       "@CHOPPER_CONFIG_END\n"
@@ -408,7 +412,7 @@ TEST(execute_test, many_ubs)
                                     "@CHOPPER_CONFIG\n"
                                     "@{\n"
                                     "@    \"chopper_config\": {\n"
-                                    "@        \"version\": 3,\n"
+                                    "@        \"version\": 4,\n"
                                     "@        \"data_file\": {\n"
                                     "@            \"value0\": \"\"\n"
                                     "@        },\n"
@@ -427,7 +431,9 @@ TEST(execute_test, many_ubs)
                                       "@        },\n"
                                       "@        \"determine_best_tmax\": false,\n"
                                       "@        \"force_all_binnings\": false,\n"
-                                      "@        \"fast_layout\": false\n"
+                                      "@        \"fast_layout\": false,\n"
+                                      "@        \"number_of_partitions\": 1,\n"
+                                      "@        \"partitioning_approach\": 0\n"
                                       "@    }\n"
                                       "@}\n"
                                       "@CHOPPER_CONFIG_END\n"
@@ -703,7 +709,7 @@ TEST(execute_test, many_ubs_fast_layout)
                                     "@CHOPPER_CONFIG\n"
                                     "@{\n"
                                     "@    \"chopper_config\": {\n"
-                                    "@        \"version\": 3,\n"
+                                    "@        \"version\": 4,\n"
                                     "@        \"data_file\": {\n"
                                     "@            \"value0\": \"\"\n"
                                     "@        },\n"
@@ -722,7 +728,9 @@ TEST(execute_test, many_ubs_fast_layout)
                                       "@        },\n"
                                       "@        \"determine_best_tmax\": false,\n"
                                       "@        \"force_all_binnings\": false,\n"
-                                      "@        \"fast_layout\": true\n"
+                                      "@        \"fast_layout\": true,\n"
+                                      "@        \"number_of_partitions\": 1,\n"
+                                      "@        \"partitioning_approach\": 0\n"
                                       "@    }\n"
                                       "@}\n"
                                       "@CHOPPER_CONFIG_END\n"
@@ -849,4 +857,41 @@ TEST(execute_test, many_ubs_fast_layout)
     std::string const actual_file{string_from_file(layout_file)};
 
     EXPECT_EQ(actual_file, expected_file) << actual_file << std::endl;
+}
+
+TEST(execute_test, fast_layout_timers)
+{
+    // The fast layout timers are reported by `chopper layout --timing-output`. Formerly, execute ran the fast layout
+    // with a copy of the configuration, and these timers stayed 0.
+    seqan3::test::tmp_directory tmp_dir{};
+
+    std::vector<std::vector<std::string>> many_filenames;
+    for (size_t i{0}; i < 96u; ++i)
+        many_filenames.push_back({seqan3::detail::to_string("seq", i)});
+
+    auto simulated_input = [&](size_t const num, seqan::hibf::insert_iterator it)
+    {
+        size_t const desired_kmer_count = 101 * ((num + 20) / 20) + num + 700;
+        for (auto hash : std::views::iota(0u, desired_kmer_count))
+            it = hash;
+    };
+
+    chopper::configuration config{};
+    config.fast_layout = true;
+    config.output_filename = tmp_dir.path() / "layout.tsv";
+    config.disable_sketch_output = true;
+    config.hibf_config.tmax = 64;
+    config.hibf_config.input_fn = simulated_input;
+    config.hibf_config.number_of_user_bins = many_filenames.size();
+
+    std::vector<seqan::hibf::sketch::hyperloglog> sketches;
+    std::vector<seqan::hibf::sketch::minhashes> minHash_sketches{};
+    seqan::hibf::sketch::compute_sketches(config.hibf_config, sketches, minHash_sketches);
+
+    chopper::layout::execute(config, many_filenames, sketches, minHash_sketches);
+
+    EXPECT_GT(config.dp_algorithm_timer.in_seconds(), 0.0);
+    EXPECT_GT(config.lsh_algorithm_timer.in_seconds(), 0.0);
+    EXPECT_GT(config.top_level_lsh_distribution_timer.in_seconds(), 0.0);
+    EXPECT_GT(config.small_layouts_timer.in_seconds(), 0.0);
 }
