@@ -146,6 +146,25 @@ TEST_F(cli_test, chopper_layout_phibf_with_fast_layout)
     EXPECT_EQ(result.err, std::string{"[ERROR] You cannot combine --fast-layout with --number-of-partitions.\n"});
 }
 
+TEST_F(cli_test, chopper_layout_phibf_zero_partitions)
+{
+    seqan3::test::tmp_directory tmp_dir{};
+    std::filesystem::path const input_filename{write_input_file(tmp_dir.path())};
+    std::filesystem::path const layout_filename{tmp_dir.path() / "phibf.layout"};
+
+    cli_test_result result = execute_app("chopper",
+                                         "--input",
+                                         input_filename.c_str(),
+                                         "--number-of-partitions",
+                                         "0",
+                                         "--output",
+                                         layout_filename.c_str());
+
+    EXPECT_NE(result.exit_code, 0);
+    EXPECT_EQ(result.out, std::string{});
+    EXPECT_EQ(result.err, std::string{"[ERROR] The number of partitions must be at least 1.\n"});
+}
+
 TEST_F(cli_test, chopper_layout_phibf_with_determine_best_tmax)
 {
     seqan3::test::tmp_directory tmp_dir{};

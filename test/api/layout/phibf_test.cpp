@@ -215,6 +215,13 @@ TEST(phibf_invalid_input_test, determine_best_tmax_is_set)
     EXPECT_THROW(data.layouts(), std::invalid_argument);
 }
 
+TEST(phibf_invalid_input_test, zero_partitions)
+{
+    phibf_data data{chopper::partitioning_scheme::sorted, 240, 1};
+    data.config.number_of_partitions = 0;
+    EXPECT_THROW(data.layouts(), std::invalid_argument);
+}
+
 TEST(phibf_invalid_input_test, fewer_user_bins_than_partitions)
 {
     for (chopper::partitioning_scheme const approach : phibf_approaches)

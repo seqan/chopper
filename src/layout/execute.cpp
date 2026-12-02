@@ -5,7 +5,6 @@
 // shipped with this file and also available at: https://github.com/seqan/chopper/blob/main/LICENSE.md
 // ---------------------------------------------------------------------------------------------------
 
-#include <cassert>
 #include <cinttypes>
 #include <cmath>
 #include <cstddef>
@@ -36,8 +35,10 @@ int execute(chopper::configuration & config,
             std::vector<seqan::hibf::sketch::hyperloglog> const & sketches,
             std::vector<seqan::hibf::sketch::minhashes> const & minHash_sketches)
 {
-    bool const partitioned = config.number_of_partitions >= 2u; // 0 == unset == single HIBF, 1 == single HIBF
-    assert(config.number_of_partitions >= 1u);                  // 0 == fail, 1 == no partitioning, => 2 PHIBF
+    if (config.number_of_partitions == 0u)
+        throw std::invalid_argument{"The number of partitions must be at least 1."};
+
+    bool const partitioned = config.number_of_partitions >= 2u; // 1 == single HIBF, >= 2 == partitioned HIBF
 
     if (config.determine_best_tmax && config.fast_layout)
         throw std::invalid_argument{"determine_best_tmax is not supported with fast_layout."};

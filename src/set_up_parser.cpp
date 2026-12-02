@@ -92,9 +92,9 @@ void set_up_parser(sharg::parser & parser, configuration & config)
             .short_id = '\0',
             .long_id = "number-of-partitions",
             .description =
-                "The number of partitions of the HIBF. If at least 2, the user bins are distributed onto this many "
-                "partitions, each of which is laid out as a separate HIBF. This reduces the size of each index and "
-                "thereby the peak memory usage of searching with the HIBF.",
+                "The number of partitions of the HIBF. Must be at least 1. If at least 2, the user bins are "
+                "distributed onto this many partitions, each of which is laid out as a separate HIBF. This reduces "
+                "the size of each index and thereby the peak memory usage of searching with the HIBF.",
             .advanced = true});
 
     sharg::value_list_validator<chopper::partitioning_scheme> partitioning_approach_validator{

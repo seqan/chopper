@@ -28,6 +28,7 @@ namespace chopper::layout
  *                                 partitioning approach is computed. May be empty otherwise.
  * \returns 0.
  * \throws std::invalid_argument If...
+ *         * ...`config.number_of_partitions` is 0.
  *         * ...both `config.determine_best_tmax` and `config.fast_layout` are set.
  *         * ...`config.number_of_partitions >= 2` and either of them is set.
  *         * ...the computed layout is invalid (see seqan::hibf::layout::layout::validate).

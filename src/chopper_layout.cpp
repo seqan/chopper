@@ -82,6 +82,9 @@ int chopper_layout(chopper::configuration & config, sharg::parser & parser)
     if (config.fast_layout && config.determine_best_tmax)
         throw sharg::parser_error{"You cannot combine --fast-layout with --determine-best-tmax."};
 
+    if (config.number_of_partitions == 0u)
+        throw sharg::parser_error{"The number of partitions must be at least 1."};
+
     bool const partitioned = config.number_of_partitions >= 2u;
     config.tmax_is_set = parser.is_option_set("tmax");
 
