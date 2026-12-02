@@ -69,24 +69,34 @@ int execute(chopper::configuration & config,
     }
     else
     {
+        // A single HIBF is laid out with `config`, such that all timers, including those of the fast layout, are
+        // updated. The partitions are laid out in parallel. concurrent_timer::start() and stop() are not thread-safe,
+        // so each partition uses a copy of `config` with its own timers, which are added to `config` afterwards.
+        std::vector<chopper::configuration> partition_configs(partitioned ? config.number_of_partitions : 0u, config);
+        for (auto & partition_config : partition_configs)
+        {
+            partition_config.dp_algorithm_timer = {};
+            partition_config.union_estimation_timer = {};
+            partition_config.rearrangement_timer = {};
+        }
+
 #pragma omp parallel for schedule(dynamic) num_threads(config.hibf_config.threads)
         for (size_t i = 0; i < config.number_of_partitions; ++i)
         {
-            auto config_copy = config;
+            chopper::configuration & layout_config = partitioned ? partition_configs[i] : config;
 
             // Unless the user set tmax, a partition uses next_multiple_of_64(ceil(sqrt(n))) for its n user bins.
             // A single HIBF uses config.hibf_config.tmax, which validate_and_set_defaults() set if it was 0.
             if (partitioned && !config.tmax_is_set)
             {
-                config_copy.hibf_config.tmax =
+                layout_config.hibf_config.tmax =
                     chopper::next_multiple_of_64(static_cast<uint16_t>(std::ceil(std::sqrt(partitions[i].size()))));
             }
 
-            // use timers of config_copy for thread safe start() and stop() and add result to config afterwards
-            config_copy.dp_algorithm_timer.start();
+            layout_config.dp_algorithm_timer.start();
             if (config.fast_layout)
             {
-                fast_layout(config_copy,
+                fast_layout(layout_config,
                             std::move(partitions[i]),
                             cardinalities,
                             sketches,
@@ -95,18 +105,21 @@ int execute(chopper::configuration & config,
             }
             else
             {
-                hibf_layouts[i] = seqan::hibf::layout::compute_layout(config_copy.hibf_config,
+                hibf_layouts[i] = seqan::hibf::layout::compute_layout(layout_config.hibf_config,
                                                                       cardinalities,
                                                                       sketches,
                                                                       std::move(partitions[i]),
-                                                                      config_copy.union_estimation_timer,
-                                                                      config_copy.rearrangement_timer);
-                config.union_estimation_timer += config_copy.union_estimation_timer;
-                config.rearrangement_timer += config_copy.rearrangement_timer;
+                                                                      layout_config.union_estimation_timer,
+                                                                      layout_config.rearrangement_timer);
             }
-            config_copy.dp_algorithm_timer.stop();
+            layout_config.dp_algorithm_timer.stop();
+        }
 
-            config.dp_algorithm_timer += config_copy.dp_algorithm_timer;
+        for (auto const & partition_config : partition_configs)
+        {
+            config.dp_algorithm_timer += partition_config.dp_algorithm_timer;
+            config.union_estimation_timer += partition_config.union_estimation_timer;
+            config.rearrangement_timer += partition_config.rearrangement_timer;
         }
     }
 
