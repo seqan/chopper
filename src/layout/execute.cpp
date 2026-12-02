@@ -43,9 +43,13 @@ int execute(chopper::configuration & config,
     if (config.determine_best_tmax && config.fast_layout)
         throw std::invalid_argument{"determine_best_tmax is not supported with fast_layout."};
 
-    if (partitioned && (config.determine_best_tmax))
+    if (partitioned && config.determine_best_tmax)
         throw std::invalid_argument{"The partitioned HIBF (number_of_partitions >= 2) is not supported with "
                                     "determine_best_tmax."};
+
+    if (partitioned && config.fast_layout)
+        throw std::invalid_argument{"The partitioned HIBF (number_of_partitions >= 2) is not supported with "
+                                    "fast_layout."};
 
     config.hibf_config.validate_and_set_defaults();
 

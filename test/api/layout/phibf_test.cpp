@@ -215,6 +215,24 @@ TEST(phibf_invalid_input_test, determine_best_tmax_is_set)
     EXPECT_THROW(data.layouts(), std::invalid_argument);
 }
 
+TEST(phibf_invalid_input_test, fast_layout_is_set)
+{
+    phibf_data data{chopper::partitioning_scheme::sorted, 240, 2};
+    data.config.fast_layout = true;
+
+    // Formerly, execute laid out each partition with fast_layout, which produced an invalid layout.
+    try
+    {
+        data.layouts();
+        FAIL() << "Expected std::invalid_argument";
+    }
+    catch (std::invalid_argument const & e)
+    {
+        EXPECT_EQ(std::string{e.what()},
+                  "The partitioned HIBF (number_of_partitions >= 2) is not supported with fast_layout.");
+    }
+}
+
 TEST(phibf_invalid_input_test, zero_partitions)
 {
     phibf_data data{chopper::partitioning_scheme::sorted, 240, 1};
