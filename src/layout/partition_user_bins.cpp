@@ -697,12 +697,19 @@ void partition_user_bins(chopper::configuration const & config,
         }();
         size_t current_part{0};
 
-        for (size_t const current_user_bin_id : sorted_positions)
+        for (size_t i = 0; i < sorted_positions.size(); ++i)
         {
+            size_t const current_user_bin_id = sorted_positions[i];
             partitions[parts[current_part]].push_back(current_user_bin_id);
             current_cardinality += cardinalities[current_user_bin_id];
 
-            if (current_cardinality >= cardinality_per_part_halved)
+            // Small number edge case: `parts` is traversed once, so a partition that is not reached in the first half
+            // of `parts` stays empty. Move on if only as many user bins remain as partitions that were not reached yet.
+            size_t const remaining_user_bins = sorted_positions.size() - i - 1;
+            size_t const unreached_partitions =
+                (current_part + 1 < config.number_of_partitions) ? config.number_of_partitions - current_part - 1 : 0;
+
+            if (current_cardinality >= cardinality_per_part_halved || remaining_user_bins <= unreached_partitions)
             {
                 current_cardinality = 0;
                 // Remaining user bins (with cardinality 0) stay in the last part.

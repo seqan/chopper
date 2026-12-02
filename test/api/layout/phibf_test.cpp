@@ -296,6 +296,22 @@ TEST(phibf_regression_test, zero_cardinality_user_bins)
     }
 }
 
+TEST(phibf_regression_test, folded_with_dominating_user_bin)
+{
+    // One user bin holds most k-mers. The folded approach fills each partition up to half the cardinality per
+    // partition (ceil(110'000 / 8) = 13'750 here), so the user bin fills partition 0 at once, and the remaining 100
+    // user bins do not reach 13'750 in partition 1. Formerly, partitions 2 and 3 stayed empty, and
+    // partition_user_bins threw.
+    phibf_data data{chopper::partitioning_scheme::folded, 101, 4, "equal"};
+    data.cardinalities.assign(101, 100);
+    data.cardinalities[0] = 100'000;
+
+    auto const partitions = data.partition();
+    EXPECT_TRUE(each_user_bin_assigned_once(partitions, 101));
+    for (auto const & partition : partitions)
+        EXPECT_FALSE(partition.empty());
+}
+
 TEST(phibf_regression_test, fewer_clusters_than_partitions)
 {
     using chopper::partitioning_scheme;
