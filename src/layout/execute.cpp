@@ -58,6 +58,15 @@ int execute(chopper::configuration & config,
     std::vector<std::vector<size_t>> partitions(config.number_of_partitions);
     std::vector<seqan::hibf::layout::layout> hibf_layouts(config.number_of_partitions);
 
+    // Each partition is laid out with its own configuration, which is also written to the layout file.
+    std::vector<chopper::configuration> partition_configs(partitioned ? config.number_of_partitions : 0u, config);
+    for (auto & partition_config : partition_configs)
+    {
+        partition_config.dp_algorithm_timer = {};
+        partition_config.union_estimation_timer = {};
+        partition_config.rearrangement_timer = {};
+    }
+
     if (partitioned)
         partition_user_bins(config, cardinalities, sketches, minHash_sketches, partitions);
     else
@@ -72,14 +81,6 @@ int execute(chopper::configuration & config,
         // A single HIBF is laid out with `config`, such that all timers, including those of the fast layout, are
         // updated. The partitions are laid out in parallel. concurrent_timer::start() and stop() are not thread-safe,
         // so each partition uses a copy of `config` with its own timers, which are added to `config` afterwards.
-        std::vector<chopper::configuration> partition_configs(partitioned ? config.number_of_partitions : 0u, config);
-        for (auto & partition_config : partition_configs)
-        {
-            partition_config.dp_algorithm_timer = {};
-            partition_config.union_estimation_timer = {};
-            partition_config.rearrangement_timer = {};
-        }
-
 #pragma omp parallel for schedule(dynamic) num_threads(config.hibf_config.threads)
         for (size_t i = 0; i < config.number_of_partitions; ++i)
         {
@@ -123,43 +124,39 @@ int execute(chopper::configuration & config,
         }
     }
 
-    // local and global indices
-    std::vector<std::vector<size_t>> mapping_per_partition(config.number_of_partitions);
-
     for (size_t i = 0; i < config.number_of_partitions; ++i)
     {
         auto & layout = hibf_layouts[i];
+        chopper::configuration & layout_config = partitioned ? partition_configs[i] : config;
         std::vector<size_t> mapping = seqan::hibf::iota_vector(layout.user_bins.size());
 
-        if (config.number_of_partitions > 1)
+        if (partitioned)
         {
             // update global indicies to local ones within the partitionied lauyout
-            mapping.resize(layout.user_bins.size());
             for (size_t ubx{0}; ubx < layout.user_bins.size(); ++ubx)
             {
                 mapping[ubx] = layout.user_bins[ubx].idx; // for current local store its global UB.idx
                 layout.user_bins[ubx].idx = ubx;          // overwrite global index with local one
             }
 
-            // update hibf_config.number_of_user_bins
-            config.hibf_config.number_of_user_bins = hibf_layouts[i].user_bins.size();
+            layout_config.hibf_config.number_of_user_bins = layout.user_bins.size();
         }
 
-        hibf_layouts[i].validate(config.hibf_config);
+        layout.validate(layout_config.hibf_config);
 
         // With determine_best_tmax, statistics of every tmax have already been written to `<output_filename>.stats`
         if (!config.determine_best_tmax && config.output_verbose_statistics)
         {
             size_t dummy{};
-            chopper::layout::hibf_statistics global_stats{config, sketches, cardinalities};
-            global_stats.hibf_layout = hibf_layouts[i];
+            chopper::layout::hibf_statistics global_stats{layout_config, sketches, cardinalities};
+            global_stats.hibf_layout = layout;
             global_stats.print_header_to(std::cout);
             global_stats.print_summary_to(dummy, std::cout);
         }
 
         std::ofstream fout{config.output_filename, std::ios_base::app};
         chopper::layout::write_user_bins_to(filenames, mapping, fout);
-        config.write_to(fout);
+        layout_config.write_to(fout);
         layout.write_to(fout);
     }
 

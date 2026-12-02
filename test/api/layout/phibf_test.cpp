@@ -381,6 +381,37 @@ TEST(phibf_execute_test, tmaxset_or_not_set)
     }
 }
 
+TEST(phibf_execute_test, configuration_of_each_partition)
+{
+    // Each partition's configuration describes how that partition was laid out. Formerly, it contained the tmax of
+    // the input configuration (here, 128) instead of the tmax of the partition (64), and execute left the input
+    // configuration with the number of user bins of the last partition.
+    size_t const number_of_user_bins{240};
+    size_t const number_of_partitions{3};
+    phibf_data data{chopper::partitioning_scheme::sorted, number_of_user_bins, number_of_partitions};
+    data.config.hibf_config.tmax = 128;
+
+    seqan3::test::tmp_directory tmp_dir{};
+    data.config.output_filename = tmp_dir.path() / "phibf.layout";
+    std::vector<std::vector<std::string>> filenames(number_of_user_bins, {"ub.fa"});
+    chopper::layout::execute(data.config, filenames, data.sketches, data.minHash_sketches);
+
+    EXPECT_EQ(data.config.hibf_config.number_of_user_bins, number_of_user_bins);
+    EXPECT_EQ(data.config.hibf_config.tmax, 128u);
+
+    std::ifstream layout_stream{data.config.output_filename};
+    size_t number_of_layouts{0};
+    while (layout_stream.good())
+    {
+        auto [read_filenames, read_config, layout] = chopper::layout::read_layout_file(layout_stream);
+        ++number_of_layouts;
+        EXPECT_EQ(read_config.hibf_config.number_of_user_bins, layout.user_bins.size());
+        EXPECT_EQ(top_level_technical_bins(layout), 64u);
+        EXPECT_EQ(read_config.hibf_config.tmax, 64u);
+    }
+    EXPECT_EQ(number_of_layouts, number_of_partitions);
+}
+
 TEST(phibf_execute_test, single_hibf_uses_tmax)
 {
     // A single HIBF (number_of_partitions == 1) is laid out with config.hibf_config.tmax, also via the API, where
