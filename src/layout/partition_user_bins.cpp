@@ -537,8 +537,9 @@ void find_best_partition(chopper::configuration const & config,
         tmp.merge(partition_sketches[p]);
         size_t const union_size = tmp.estimate();
         size_t const current_partition_size = partition_sketches[p].estimate();
-        assert(union_size >= current_partition_size); // partition cannot shrink by adding kmers
-        size_t const change = union_size - current_partition_size;
+        // Near the switch from linear counting to the raw estimate, HyperLogLog can estimate the union smaller than the
+        // partition. Clamp the change to 0 instead of letting the subtraction wrap around.
+        size_t const change = union_size - std::min(union_size, current_partition_size);
         // HyperLogLog noise can make `change` larger than the estimate of the cluster (e.g., for disjoint sets).
         double const intersection = std::max(0.0, current_sketch.estimate() - static_cast<double>(change));
         double const subsume_ratio = static_cast<double>(intersection) / current_partition_size;

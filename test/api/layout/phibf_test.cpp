@@ -623,6 +623,46 @@ TEST(phibf_regression_test, find_best_partition_intersection_underflow)
     EXPECT_EQ(wrong_partition, 0u) << "of " << number_of_user_bins << " user bins";
 }
 
+TEST(phibf_regression_test, find_best_partition_union_estimated_smaller)
+{
+    // HyperLogLog switches from linear counting to the raw estimate at 2.5 * 4096 = 10'240 (sketch_bits 12). Around
+    // there, a superset can be estimated smaller: the first 10'052 hashes of this sequence are estimated as 10'279, the
+    // first 10'053 as 10'244. Formerly, find_best_partition asserted that the union of a user bin and a partition is
+    // not estimated smaller than the partition, and computed their difference in size_t.
+    chopper::configuration config{};
+    config.number_of_partitions = 2;
+    uint8_t const sketch_bits{config.hibf_config.sketch_bits};
+
+    uint64_t const offset{uint64_t{74} << 40};
+    seqan::hibf::sketch::hyperloglog const partition_0 = make_sketch(offset, 10'052, sketch_bits);
+    seqan::hibf::sketch::hyperloglog const partition_1 = make_sketch(uint64_t{1} << 40, 20'000, sketch_bits);
+
+    // User bin 0 is the next hash of the sequence.
+    std::vector<seqan::hibf::sketch::hyperloglog> const sketches{make_sketch(offset + 10'052, 1, sketch_bits)};
+    std::vector<size_t> const cardinalities{1};
+
+    seqan::hibf::sketch::hyperloglog union_sketch = partition_0;
+    union_sketch.merge(sketches[0]);
+    ASSERT_LT(static_cast<size_t>(union_sketch.estimate()), static_cast<size_t>(partition_0.estimate()));
+
+    std::vector<std::vector<size_t>> partitions(config.number_of_partitions);
+    std::vector<seqan::hibf::sketch::hyperloglog> partition_sketches{partition_0, partition_1};
+    std::vector<size_t> partition_cardinality{0, 0};
+
+    chopper::layout::find_best_partition(config,
+                                         /*cardinality_per_part*/ 1'000'000,
+                                         {0},
+                                         cardinalities,
+                                         sketches,
+                                         partitions,
+                                         partition_sketches,
+                                         partition_cardinality);
+
+    // The union with partition 0 is not larger than partition 0, so the user bin counts as contained in it.
+    EXPECT_EQ(partitions[0], std::vector<size_t>{0});
+    EXPECT_TRUE(partitions[1].empty());
+}
+
 TEST(phibf_regression_test, unassigned_number_of_user_bins)
 {
     size_t const number_of_user_bins{50};
