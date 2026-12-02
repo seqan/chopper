@@ -147,8 +147,24 @@ int execute(chopper::configuration & config,
         // With determine_best_tmax, statistics of every tmax have already been written to `<output_filename>.stats`
         if (!config.determine_best_tmax && config.output_verbose_statistics)
         {
+            // The user bin indices of a partition's layout are local: `mapping[i]` is the global index of user bin `i`.
+            std::vector<seqan::hibf::sketch::hyperloglog> partition_sketches{};
+            std::vector<size_t> partition_cardinalities{};
+            if (partitioned)
+            {
+                partition_sketches.reserve(mapping.size());
+                partition_cardinalities.reserve(mapping.size());
+                for (size_t const global_idx : mapping)
+                {
+                    partition_sketches.push_back(sketches[global_idx]);
+                    partition_cardinalities.push_back(cardinalities[global_idx]);
+                }
+            }
+
             size_t dummy{};
-            chopper::layout::hibf_statistics global_stats{layout_config, sketches, cardinalities};
+            chopper::layout::hibf_statistics global_stats{layout_config,
+                                                          partitioned ? partition_sketches : sketches,
+                                                          partitioned ? partition_cardinalities : cardinalities};
             global_stats.hibf_layout = layout;
             global_stats.print_header_to(std::cout);
             global_stats.print_summary_to(dummy, std::cout);

@@ -12,12 +12,14 @@
 #include <cstdint>   // for uint64_t
 #include <fstream>   // for ifstream
 #include <numeric>   // for iota
+#include <sstream>   // for ostringstream
 #include <stdexcept> // for invalid_argument
 #include <string>    // for string
 #include <vector>    // for vector
 
 #include <chopper/configuration.hpp>
 #include <chopper/layout/execute.hpp>
+#include <chopper/layout/hibf_statistics.hpp>
 #include <chopper/layout/input.hpp>
 #include <chopper/layout/partition_user_bins.hpp>
 
@@ -410,6 +412,53 @@ TEST(phibf_execute_test, configuration_of_each_partition)
         EXPECT_EQ(read_config.hibf_config.tmax, 64u);
     }
     EXPECT_EQ(number_of_layouts, number_of_partitions);
+}
+
+TEST(phibf_execute_test, verbose_statistics)
+{
+    // The statistics of a partition are computed from the sketches of its user bins. Formerly, the partition-local user
+    // bin indices of the layout were used for the sketches of all user bins, i.e., partition 0 of the sorted
+    // approach, which holds the largest user bins, was reported with the sketches of the user bins 0, 1, 2, ....
+    size_t const number_of_user_bins{240};
+    size_t const number_of_partitions{3};
+    phibf_data data{chopper::partitioning_scheme::sorted, number_of_user_bins, number_of_partitions};
+    data.config.output_verbose_statistics = true;
+
+    seqan3::test::tmp_directory tmp_dir{};
+    data.config.output_filename = tmp_dir.path() / "phibf.layout";
+    std::vector<std::vector<std::string>> filenames{};
+    for (size_t ub = 0; ub < number_of_user_bins; ++ub)
+        filenames.push_back({std::to_string(ub)});
+
+    testing::internal::CaptureStdout();
+    chopper::layout::execute(data.config, filenames, data.sketches, data.minHash_sketches);
+    std::string const statistics = testing::internal::GetCapturedStdout();
+
+    // Expected: The statistics of each written layout, computed from the sketches of its user bins.
+    std::ostringstream expected_statistics{};
+    std::ifstream layout_stream{data.config.output_filename};
+    while (layout_stream.good())
+    {
+        auto [read_filenames, read_config, layout] = chopper::layout::read_layout_file(layout_stream);
+        read_config.output_verbose_statistics = true;
+
+        std::vector<seqan::hibf::sketch::hyperloglog> sketches{};
+        std::vector<size_t> cardinalities{};
+        for (auto const & user_bin_filenames : read_filenames)
+        {
+            size_t const global_user_bin = std::stoul(user_bin_filenames[0]);
+            sketches.push_back(data.sketches[global_user_bin]);
+            cardinalities.push_back(data.cardinalities[global_user_bin]);
+        }
+
+        size_t dummy{};
+        chopper::layout::hibf_statistics stats{read_config, sketches, cardinalities};
+        stats.hibf_layout = layout;
+        stats.print_header_to(expected_statistics);
+        stats.print_summary_to(dummy, expected_statistics);
+    }
+
+    EXPECT_EQ(statistics, expected_statistics.str());
 }
 
 TEST(phibf_execute_test, single_hibf_uses_tmax)
