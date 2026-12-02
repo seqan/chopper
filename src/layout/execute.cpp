@@ -72,10 +72,11 @@ int execute(chopper::configuration & config,
 #pragma omp parallel for schedule(dynamic) num_threads(config.hibf_config.threads)
         for (size_t i = 0; i < config.number_of_partitions; ++i)
         {
-            // reset tmax to sqrt(n) where n is the number of user bins in the partition
             auto config_copy = config;
 
-            if (!config.tmax_is_set)
+            // Unless the user set tmax, a partition uses next_multiple_of_64(ceil(sqrt(n))) for its n user bins.
+            // A single HIBF uses config.hibf_config.tmax, which validate_and_set_defaults() set if it was 0.
+            if (partitioned && !config.tmax_is_set)
             {
                 config_copy.hibf_config.tmax =
                     chopper::next_multiple_of_64(static_cast<uint16_t>(std::ceil(std::sqrt(partitions[i].size()))));

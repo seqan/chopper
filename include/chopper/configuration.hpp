@@ -78,7 +78,7 @@ struct configuration
     /*!\brief Whether `hibf_config.tmax` was given by the user. Not serialised.
      *
      * If set, every partition of a partitioned HIBF is laid out with `hibf_config.tmax`. Otherwise, the tmax of each
-     * partition is chosen based on its number of user bins.
+     * partition is chosen based on its number of user bins. A single HIBF always uses `hibf_config.tmax`.
      */
     bool tmax_is_set{false};
     //!\}

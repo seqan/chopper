@@ -142,6 +142,20 @@ bool each_user_bin_assigned_once(std::vector<std::vector<size_t>> const & partit
     return assigned_user_bins == expected_user_bins;
 }
 
+// The number of technical bins of the top-level IBF of a layout.
+size_t top_level_technical_bins(seqan::hibf::layout::layout const & layout)
+{
+    size_t result{};
+    for (auto const & user_bin : layout.user_bins)
+    {
+        if (user_bin.previous_TB_indices.empty()) // single or split bin on the top level
+            result = std::max(result, user_bin.storage_TB_id + user_bin.number_of_technical_bins);
+        else // merged bin on the top level
+            result = std::max(result, user_bin.previous_TB_indices[0] + 1);
+    }
+    return result;
+}
+
 } // namespace
 
 TEST(phibf_partition_test, each_user_bin_is_assigned_to_exactly_one_partition)
@@ -344,20 +358,6 @@ TEST(phibf_regression_test, weighted_fold_score_edge_case)
 
 TEST(phibf_execute_test, tmaxset_or_not_set)
 {
-    // The number of technical bins of the top-level IBF of a layout.
-    auto top_level_technical_bins = [](seqan::hibf::layout::layout const & layout)
-    {
-        size_t result{};
-        for (auto const & user_bin : layout.user_bins)
-        {
-            if (user_bin.previous_TB_indices.empty()) // single or split bin on the top level
-                result = std::max(result, user_bin.storage_TB_id + user_bin.number_of_technical_bins);
-            else // merged bin on the top level
-                result = std::max(result, user_bin.previous_TB_indices[0] + 1);
-        }
-        return result;
-    };
-
     size_t const number_of_partitions{3};
 
     // tmax not set: about 80 user bins per partition, next_multiple_of_64(ceil(sqrt(80))) = 64.
@@ -379,6 +379,17 @@ TEST(phibf_execute_test, tmaxset_or_not_set)
         for (auto const & layout : layouts)
             EXPECT_EQ(top_level_technical_bins(layout), 128u);
     }
+}
+
+TEST(phibf_execute_test, single_hibf_uses_tmax)
+{
+    // A single HIBF (number_of_partitions == 1) is laid out with config.hibf_config.tmax, also via the API, where
+    // config.tmax_is_set is not set. Formerly, tmax was replaced by next_multiple_of_64(ceil(sqrt(240))) = 64.
+    phibf_data data{chopper::partitioning_scheme::sorted, 240, 1};
+    data.config.hibf_config.tmax = 128;
+    auto const layouts = data.layouts();
+    ASSERT_EQ(layouts.size(), 1u);
+    EXPECT_EQ(top_level_technical_bins(layouts[0]), 128u);
 }
 
 namespace
